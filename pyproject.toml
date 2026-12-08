@@ -1,0 +1,79 @@
+[project]
+name = "ll4ma-pose-estimation"
+version = "0.1.0"
+description = "6D poses of known objects (CAD models) from ll4ma_perception's segments, with FoundationPose."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "foundationpose",
+    "torch",
+    "pytorch3d",
+    "nvdiffrast",
+    "numpy",
+    "opencv-python<4.14",  # as in the FoundationPose fork
+    "pyyaml",
+    "trimesh",
+]
+
+[project.optional-dependencies]
+realsense = ["pyrealsense2"]
+
+[project.scripts]
+ll4ma-pose = "ll4ma_pose_estimation.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ll4ma_pose_estimation"]
+
+# --------------------------------------------------------------------------- uv
+# FoundationPose (the ll4ma-lab fork, checked out beside this repo) with the same torch and GPU
+# extensions as its own uv project, so uv reuses the wheels it built for the fork.
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu124" }
+torchvision = { index = "pytorch-cu124" }
+# Editable: FoundationPose finds its weights in that checkout's weights/ folder.
+foundationpose = { path = "../FoundationPose", editable = true }
+pytorch3d = { git = "https://github.com/facebookresearch/pytorch3d.git", rev = "33824be3cbc87a7dd1db0f6a9a9de9ac81b2d0ba" }  # v0.7.9
+nvdiffrast = { git = "https://github.com/NVlabs/nvdiffrast.git", rev = "253ac4fcea7de5f396371124af597e6cc957bfae" }  # v0.4.0
+
+[[tool.uv.dependency-metadata]]
+name = "pytorch3d"
+version = "0.7.9"
+requires-dist = ["iopath"]
+
+[tool.uv.extra-build-dependencies]
+pytorch3d = [{ requirement = "torch", match-runtime = true }]
+nvdiffrast = [{ requirement = "torch", match-runtime = true }]
+
+[tool.uv.extra-build-variables]
+pytorch3d = { FORCE_CUDA = "1", TORCH_CUDA_ARCH_LIST = "7.5;8.0;8.6;8.9;9.0", MAX_JOBS = "8" }
+nvdiffrast = { TORCH_CUDA_ARCH_LIST = "7.5;8.0;8.6;8.9;9.0", MAX_JOBS = "8" }
+
+# ------------------------------------------------------------------------ tools
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N"]
+ignore = ["N802", "N803", "N806"]  # K, R, T_ab etc. for camera maths
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --import-mode=importlib"
+markers = [
+    "gpu: needs a CUDA GPU",
+    "foundationpose: needs FoundationPose's weights (a GPU test)",
+]
