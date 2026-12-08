@@ -1,4 +1,4 @@
-"""Configuration dataclasses, loaded from YAML (unknown keys fail loudly, as in ll4ma_perception)."""
+"""Configuration dataclasses, loaded from YAML (unknown keys fail, as in ll4ma_perception)."""
 
 from __future__ import annotations
 
@@ -17,18 +17,27 @@ class MatchingConfig:
     """Which CAD model each segment is: batched ICP from 24 starts, scored by fit and coverage."""
 
     segment_points: int = 500  # each segment's cloud is resampled to this many points
+    # Segment points this close to the mask's edge are left out, px: masks bleed onto the table.
+    edge_px: int = 3
     model_points: int = 1000  # surface samples per CAD model
     icp_iterations: int = 30
     # A segment point fits the model within max(inlier_distance, inlier_diameter_fraction * the
     # model's diameter), m.
     inlier_distance: float = 0.005
     inlier_diameter_fraction: float = 0.03
-    # A model is tried only if it is at least as long as the segment, less this margin, m: a
-    # partial view of an object is never longer than the object.
+    # A model is tried only if the segment's length is at most its diameter plus this margin, m:
+    # a view of an object is never longer than the object.
     extent_margin: float = 0.01
-    mask_dilation_px: int = 3  # tolerance at the mask's edge when checking coverage
-    min_score: float = 0.5  # fit x coverage below this: the segment is none of the models
+    # Coverage: the share of the model's camera-facing surface that lands in the segment's mask
+    # (dilated by mask_dilation_px) at the observed depth (within depth_tolerance, m). Surface
+    # behind the observed one is occluded and doesn't count.
+    mask_dilation_px: int = 3
+    depth_tolerance: float = 0.01
+    min_score: float = 0.7  # fit x coverage below this: the segment is none of the models
     min_segment_points: int = 50
+    # Segments nearer than this (median depth, m) are skipped: below a RealSense's minimum range,
+    # their depth is noise.
+    min_depth: float = 0.2
 
 
 @dataclass(frozen=True)
@@ -40,23 +49,40 @@ class FoundationPoseConfig:
     refine_iterations: int = 5
     track_iterations: int = 2
     tint_bare_meshes: bool = True  # color a mesh without texture or colors from the mask
+    # A pose must explain its own segment: at least this share of the pixels where its rendered
+    # surface meets the observed depth must be in the segment's mask. A registration that isn't
+    # (it slid onto a look-alike next to it) is replaced by the CAD match refined; a segment whose
+    # poses both fail gets none.
+    min_consistency: float = 0.5
 
     def __post_init__(self) -> None:
         if self.mode not in ("register", "refine"):
-            raise ValueError(f"foundationpose.mode must be 'register' or 'refine', got {self.mode!r}")
+            raise ValueError(
+                f"foundationpose.mode must be 'register' or 'refine', got {self.mode!r}"
+            )
 
 
 @dataclass(frozen=True)
 class TrackingConfig:
     redetect_every: int = 15  # frames between segmentations (also on start and on a lost track)
-    # A rendered pixel supports the pose if the observed depth is within this of it, and
-    # contradicts it if the observed depth is farther by more (nearer: an occluder, ignored), m.
+    # A pixel of a track's rendered object supports its pose if the observed depth is within this
+    # of the rendered depth, and contradicts it if the observed depth is farther by more (nearer:
+    # something in front, ignored), m.
     support_tolerance: float = 0.01
-    min_support: float = 0.5
-    lost_after: int = 10  # consecutive frames below min_support before a track is dropped
-    # A detection is an object already tracked if it is the same model and within this fraction
-    # of its diameter of the track.
-    association_fraction: float = 0.5
+    min_support: float = 0.5  # supporting / (supporting + contradicting) pixels
+    min_visible: float = 0.1  # judged (supporting or contradicting) / rendered pixels
+    lost_after: int = 10  # consecutive frames below either before a track is dropped
+    # A segment is an object already tracked if this share of its pixels support a track (the
+    # track's rendered surface is there, at the observed depth) in the frame that was segmented.
+    association_overlap: float = 0.5
+    # Depth can't tell an object from its ghost sunk into the table it was on, but the
+    # segmentation can: a track is confirmed by a segmentation if this share of its supporting
+    # pixels are in segments, and dropped after unconfirmed_after unconfirmed ones in a row.
+    min_confirmed: float = 0.5
+    unconfirmed_after: int = 2
+    # Two tracks (of any models) that both explain this share of the larger one's supporting
+    # pixels are one object: the less supported one is dropped.
+    duplicate_overlap: float = 0.5
 
 
 @dataclass(frozen=True)

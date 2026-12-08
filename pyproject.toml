@@ -68,7 +68,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "N"]
-ignore = ["N802", "N803", "N806"]  # K, R, T_ab etc. for camera maths
+ignore = ["N802", "N803", "N806", "N812", "N818"]  # K, R for camera maths; F; *Unavailable
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
