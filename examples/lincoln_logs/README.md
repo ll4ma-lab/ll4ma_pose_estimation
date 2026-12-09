@@ -53,7 +53,8 @@ moved between shots (`refs/views.yaml` lists them). log_3 and log_4 have none, s
 (the frames show the lab). To get it, from `ll4ma_pose_estimation/`:
 
 ```bash
-uv run hf download ll4ma-lab/lincoln-logs-refs --repo-type dataset --local-dir examples/lincoln_logs/refs
+uv run hf download ll4ma-lab/lincoln-logs-refs --repo-type dataset --revision f2954f6c0e875f1fe7f11613d479a5c8597def96 \
+  --local-dir examples/lincoln_logs/refs
 ```
 
 After new views, upload the folder again (the neural fields `build-refs --keep-field` leaves
@@ -63,6 +64,8 @@ aren't needed):
 uv run hf upload ll4ma-lab/lincoln-logs-refs examples/lincoln_logs/refs . --repo-type dataset \
   --private --exclude "*/field/*" --exclude ".cache/*"
 ```
+
+Then put the commit it prints in the `--revision` above and in the main README.
 
 FoundationPose gets the roll (about the log's axis) of log_3 and log_4 15 to 30 degrees wrong:
 its crop spans the whole log, so the notches, all that shows the roll of these near-round logs,

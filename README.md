@@ -57,7 +57,8 @@ from the lab's Hugging Face repos (FoundationPose's go in its `weights/`). Then:
 cd ll4ma_pose_estimation
 uv sync --extra realsense --extra rebuild  # rebuild: only for build-refs (kaolin, from NVIDIA)
 # log_1's and log_2's reference views (private: needs `hf auth login` with an ll4ma-lab account)
-uv run hf download ll4ma-lab/lincoln-logs-refs --repo-type dataset --local-dir examples/lincoln_logs/refs
+uv run hf download ll4ma-lab/lincoln-logs-refs --repo-type dataset --revision f2954f6c0e875f1fe7f11613d479a5c8597def96 \
+  --local-dir examples/lincoln_logs/refs
 uv run pytest               # the GPU tests need FoundationPose's weights
 uv run pytest --run-slow    # also rebuilds a mesh with FoundationPose's neural field (~1 min)
 ```
