@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import trimesh
 import yaml
+from scipy.spatial import cKDTree
 
 from ll4ma_pose_estimation import ObjectLibrary, PoseConfig
 from ll4ma_pose_estimation.objects import symmetry_matrices
@@ -35,16 +36,24 @@ def test_lincoln_logs():
     library = ObjectLibrary.from_yaml(LOGS)
     assert library.names == ["log_1", "log_2", "log_3", "log_4"]
     lengths = [library[n].box_extents.max() for n in library.names]
-    assert np.allclose(lengths, [0.0419, 0.0991, 0.1562, 0.2134], atol=5e-4)
+    assert np.allclose(lengths, [0.04125, 0.1173, 0.1939, 0.2703], atol=5e-4)
     log = library["log_2"]
     assert log.bare
     assert log.points.shape == (1000, 3) and log.normals.shape == (1000, 3)
     assert np.allclose(np.linalg.norm(log.normals, axis=1), 1, atol=1e-5)
     assert len(log.symmetry_tfs) == 4 and np.allclose(log.symmetry_tfs[0], np.eye(4))
-    # Each half turn maps the log onto itself.
-    for tf in log.symmetry_tfs:
-        moved = log.mesh.vertices @ tf[:3, :3].T + tf[:3, 3]
-        assert np.allclose(np.sort(moved, axis=0), np.sort(log.mesh.vertices, axis=0), atol=1e-6)
+    # Each half turn maps each log onto itself. The CAD's triangles aren't symmetric, so this
+    # compares surface samples: turned, they're as near another sample of the surface as unturned
+    # ones are (a notch on one side only would put some 5 mm away).
+    for name in library.names:
+        mesh = library[name].mesh
+        a, _ = trimesh.sample.sample_surface(mesh, 20000, seed=0)
+        b, _ = trimesh.sample.sample_surface(mesh, 20000, seed=1)
+        tree = cKDTree(b)
+        spacing = np.percentile(tree.query(a)[0], 99)
+        for tf in library[name].symmetry_tfs:
+            moved = a @ tf[:3, :3].T + tf[:3, 3]
+            assert np.percentile(tree.query(moved)[0], 99) < spacing + 2e-4, name
 
 
 def _write_box(tmp_path, extents, name="box.obj"):

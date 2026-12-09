@@ -107,6 +107,8 @@ class CadMatcher:
             points = segmentation.points(label)
             if len(points) < cfg.min_segment_points or np.median(points[:, 2]) < cfg.min_depth:
                 continue
+            if _at_border(segmentation.mask(label), cfg.border_px):
+                continue
             inner = points[_away_from_edge(points, segmentation.mask(label), frame.K, cfg.edge_px)]
             clouds[label] = inner if len(inner) >= cfg.min_segment_points else points
         if not clouds:
@@ -240,6 +242,14 @@ class CadMatcher:
         agrees = ~measured | ((observed - z).abs() <= cfg.depth_tolerance)
         covered = counted & in_mask & agrees
         return covered.sum(1) / torch.clamp(counted.sum(1), min=1)
+
+
+def _at_border(mask: np.ndarray, border_px: int) -> bool:
+    """Whether a mask comes within border_px of the image's edge."""
+    b = border_px
+    if b <= 0:
+        return False
+    return bool(mask[:b].any() or mask[-b:].any() or mask[:, :b].any() or mask[:, -b:].any())
 
 
 def _away_from_edge(points: np.ndarray, mask: np.ndarray, K: np.ndarray, edge_px: int

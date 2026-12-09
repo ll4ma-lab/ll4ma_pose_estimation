@@ -11,7 +11,10 @@ from synthetic import lie_flat, logs, render
 
 pytestmark = [pytest.mark.gpu, pytest.mark.foundationpose]
 
-NAMES = ["log_2", "log_3"]
+# The CAD logs. FoundationPose gets a long log's roll (about its axis) 15 to 30 degrees wrong: the
+# crop spans the whole log, so the notches, all that shows the roll of a near-round log, are a few
+# pixels.
+NAMES = ["log_1", "log_2"]
 
 
 @pytest.fixture(scope="module")

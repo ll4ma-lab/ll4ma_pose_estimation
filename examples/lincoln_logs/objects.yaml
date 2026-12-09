@@ -1,5 +1,6 @@
-# The four Lincoln Log sizes (1 to 4 notches), from builder's meshes.py: meters, x along the log,
-# z up, the origin at the center. A log looks the same after a half turn about any of its axes.
+# The four Lincoln Log sizes (1 to 4 notches): log_1 and log_2 from our CAD, log_3 and log_4 from
+# builder's meshes.py (see README.md). Meters, x along the log, z up, the origin at the center.
+# A log looks the same after a half turn about any of its axes.
 objects:
   - name: log_1
     mesh: log_1.obj

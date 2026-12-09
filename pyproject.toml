@@ -22,7 +22,7 @@ realsense = ["pyrealsense2"]
 ll4ma-pose = "ll4ma_pose_estimation.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff"]
+dev = ["pytest>=8", "ruff", "scipy"]
 
 [build-system]
 requires = ["hatchling"]

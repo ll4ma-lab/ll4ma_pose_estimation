@@ -38,6 +38,9 @@ class MatchingConfig:
     # Segments nearer than this (median depth, m) are skipped: below a RealSense's minimum range,
     # their depth is noise.
     min_depth: float = 0.2
+    # Segments whose mask comes within this many px of the image's edge are skipped: cut off, they
+    # look shorter than they are (a cut 2-notch log fits a 1-notch one). 0 keeps them.
+    border_px: int = 2
 
 
 @dataclass(frozen=True)

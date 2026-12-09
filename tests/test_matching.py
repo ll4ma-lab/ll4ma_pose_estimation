@@ -7,6 +7,7 @@ import pytest
 import trimesh
 
 from ll4ma_pose_estimation.config import MatchingConfig
+from ll4ma_pose_estimation.frames import Frame, Segmentation
 from ll4ma_pose_estimation.matching import CadMatcher, rotation_group
 from synthetic import lie_flat, logs, render
 
@@ -80,6 +81,20 @@ def test_small_segments_are_skipped(library, scene):
     _, _, frame, seg = scene
     config = MatchingConfig(**{**SMALL.__dict__, "min_segment_points": 100_000})
     assert CadMatcher(library, config, "cpu").match(frame, seg) == []
+
+
+def test_segments_cut_by_the_image_edge_are_skipped(library):
+    # A 2-notch log half out of view (the image cropped at its center): what shows fits a 1-notch.
+    frame, seg = render([library["log_2"].mesh], [lie_flat(0.0, 0.0, 0.0, 0.009)])
+    cut = int(frame.K[0, 2])
+    p = seg.cloud_points
+    keep = frame.K[0, 0] * p[:, 0] / p[:, 2] + frame.K[0, 2] < cut
+    frame = Frame(frame.rgb[:, :cut], frame.depth[:, :cut], frame.K)
+    seg = Segmentation(seg.labels[:, :cut], p[keep], seg.cloud_labels[keep])
+    assert CadMatcher(library, SMALL, "cpu").match(frame, seg) == []
+    keep_cut = MatchingConfig(**{**SMALL.__dict__, "border_px": 0})
+    matches = CadMatcher(library, keep_cut, "cpu").match(frame, seg)
+    assert [m.name for m in matches if m.accepted] == ["log_1"]  # what the rule prevents
 
 
 @pytest.mark.gpu

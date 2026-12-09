@@ -1,15 +1,16 @@
 # ll4ma_pose_estimation
 
 6D poses of the objects you care about, given as CAD models, from
-[ll4ma_perception](../ll4ma_perception)'s segmentation, with
-[FoundationPose](../FoundationPose) (the ll4ma-lab fork).
+[ll4ma_perception](https://github.com/ll4ma-lab/ll4ma_perception)'s segmentation, with
+[FoundationPose](https://github.com/ll4ma-lab/FoundationPose/tree/ll4ma) (the ll4ma-lab fork).
 
 1. ll4ma_perception segments the scene: masks and a segmented point cloud.
 2. Each segment is matched to the CAD model that fits it: ICP on the GPU from 24 starting
    orientations per segment and model, all in one batch, scored by fit (the share of the segment's
    points on the model's surface) times coverage (the share of the model's camera-facing surface
    that lands in the segment's mask at the observed depth). Segments that fit no model are
-   ignored.
+   ignored, and so are segments touching the image's edge: cut off, they look shorter than they
+   are.
 3. FoundationPose registers each matched segment from its mask. A pose must explain its own
    segment; when a registration slid onto a look-alike next to it, the CAD match refined by
    FoundationPose is used instead.
@@ -23,10 +24,34 @@ FoundationPose, and starts ll4ma_perception as a worker under its own venv to se
 
 ## Install
 
-Beside `ll4ma_perception/` and `FoundationPose/` in the same folder, both set up as their READMEs
-say (FoundationPose with its weights in `weights/`):
+This repo goes in one folder next to ll4ma_perception (with the forks it installs from) and the lab's
+FoundationPose fork. It finds them by relative path (`../FoundationPose`,
+`../ll4ma_perception/.venv`). **Use the `ll4ma` branch of every fork.** Their default branches only
+track upstream.
+
+```
+perception_stack/
+  ll4ma_pose_estimation/    this repo
+  ll4ma_perception/         git@github.com:ll4ma-lab/ll4ma_perception.git
+  QuBER/                    git@github.com:ll4ma-lab/QuBER.git                 (branch ll4ma)
+  Fast-FoundationStereo/    git@github.com:ll4ma-lab/Fast-FoundationStereo.git (branch ll4ma)
+  FoundationPose/           git@github.com:ll4ma-lab/FoundationPose.git        (branch ll4ma)
+```
 
 ```bash
+mkdir perception_stack && cd perception_stack
+git clone git@github.com:ll4ma-lab/ll4ma_pose_estimation.git
+git clone git@github.com:ll4ma-lab/ll4ma_perception.git
+git clone -b ll4ma git@github.com:ll4ma-lab/QuBER.git
+git clone -b ll4ma git@github.com:ll4ma-lab/Fast-FoundationStereo.git
+git clone -b ll4ma git@github.com:ll4ma-lab/FoundationPose.git
+```
+
+Set up ll4ma_perception and FoundationPose as their READMEs say: `uv sync` in each, and their weights
+from the lab's Hugging Face repos (FoundationPose's go in its `weights/`). Then:
+
+```bash
+cd ll4ma_pose_estimation
 uv sync --extra realsense
 uv run pytest  # the GPU tests need FoundationPose's weights
 ```
