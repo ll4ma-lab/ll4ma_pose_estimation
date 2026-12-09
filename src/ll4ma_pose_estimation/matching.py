@@ -31,17 +31,23 @@ from .objects import ObjectLibrary
 
 @dataclass
 class Match:
-    """A segment's best model. ``pose``: the model in the camera, 4x4. ``scores``: the best score
-    of every model tried. ``accepted``: the score is at least ``min_score``."""
+    """A segment's best object. ``scores``: the best score of every object tried.
+    ``accepted``: the segment is that object.
+
+    By shape (:class:`CadMatcher`): ``pose`` the CAD model in the camera, 4x4, and the score is
+    fitness x coverage. By look (:class:`~ll4ma_pose_estimation.appearance.AppearanceMatcher`): no
+    pose, and the score is a similarity. With both, ``image`` holds the look's match.
+    """
 
     label: int
     name: str
-    pose: np.ndarray
+    pose: np.ndarray | None
     score: float
     fitness: float
     coverage: float
     accepted: bool
     scores: dict[str, float] = field(default_factory=dict)
+    image: Match | None = None
 
 
 def rotation_group() -> np.ndarray:
@@ -103,12 +109,8 @@ class CadMatcher:
         """Every segment with enough points and a model at least its size, with its best model."""
         cfg = self.config
         clouds = {}
-        for label in segmentation.label_ids:
+        for label in usable_segments(segmentation, cfg):
             points = segmentation.points(label)
-            if len(points) < cfg.min_segment_points or np.median(points[:, 2]) < cfg.min_depth:
-                continue
-            if _at_border(segmentation.mask(label), cfg.border_px):
-                continue
             inner = points[_away_from_edge(points, segmentation.mask(label), frame.K, cfg.edge_px)]
             clouds[label] = inner if len(inner) >= cfg.min_segment_points else points
         if not clouds:
@@ -242,6 +244,20 @@ class CadMatcher:
         agrees = ~measured | ((observed - z).abs() <= cfg.depth_tolerance)
         covered = counted & in_mask & agrees
         return covered.sum(1) / torch.clamp(counted.sum(1), min=1)
+
+
+def usable_segments(segmentation: Segmentation, config: MatchingConfig) -> list[int]:
+    """The segments worth matching: enough points, not too near (bad depth), not cut off by the
+    image's edge."""
+    labels = []
+    for label in segmentation.label_ids:
+        points = segmentation.points(label)
+        if len(points) < config.min_segment_points or np.median(points[:, 2]) < config.min_depth:
+            continue
+        if _at_border(segmentation.mask(label), config.border_px):
+            continue
+        labels.append(int(label))
+    return labels
 
 
 def _at_border(mask: np.ndarray, border_px: int) -> bool:

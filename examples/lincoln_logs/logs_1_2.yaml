@@ -1,5 +1,7 @@
 # Only the 1- and 2-notch logs (our CAD), for a scene with no longer ones: fewer models, fewer
 # look-alikes (a merged pair of logs or a long dark bar can pass for a 3- or 4-notch log).
+# refs/: their reference views, for the image and both representations (see README.md).
+references: refs
 objects:
   - name: log_1
     mesh: log_1.obj

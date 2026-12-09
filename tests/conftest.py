@@ -1,5 +1,6 @@
 """Markers: ``gpu`` tests are skipped without CUDA; ``foundationpose`` tests also need
-FoundationPose importable with its weights."""
+FoundationPose importable with its weights; ``slow`` tests (minutes) run only with
+``--run-slow``."""
 
 from __future__ import annotations
 
@@ -35,13 +36,19 @@ def _foundationpose_missing() -> str | None:
     return None
 
 
+def pytest_addoption(parser):
+    parser.addoption("--run-slow", action="store_true", help="also run the slow tests")
+
+
 def pytest_collection_modifyitems(config, items):
     # FoundationPose changes global torch state when imported: run its tests after the others.
     items.sort(key=lambda item: "foundationpose" in item.keywords)
     cuda = _cuda_available()
     fp_missing = _foundationpose_missing() if cuda else None
     for item in items:
-        if not cuda and ("gpu" in item.keywords or "foundationpose" in item.keywords):
+        if "slow" in item.keywords and not config.getoption("--run-slow"):
+            item.add_marker(pytest.mark.skip(reason="slow: pytest --run-slow"))
+        elif not cuda and ("gpu" in item.keywords or "foundationpose" in item.keywords):
             item.add_marker(pytest.mark.skip(reason="needs a CUDA GPU"))
         elif fp_missing and "foundationpose" in item.keywords:
             item.add_marker(pytest.mark.skip(reason=fp_missing))

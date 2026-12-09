@@ -13,10 +13,14 @@ dependencies = [
     "opencv-python<4.14",  # as in the FoundationPose fork
     "pyyaml",
     "trimesh",
+    "transformers",  # DINOv2, for telling objects apart by their reference images
 ]
 
 [project.optional-dependencies]
 realsense = ["pyrealsense2"]
+# ll4ma-pose build-refs: FoundationPose's neural object field (its bundlesdf/) needs kaolin, ninja
+# to compile its CUDA kernels, and xatlas and rtree (trimesh) to texture the mesh.
+rebuild = ["kaolin==0.18.0", "ninja", "xatlas", "rtree"]
 
 [project.scripts]
 ll4ma-pose = "ll4ma_pose_estimation.cli:main"
@@ -39,7 +43,15 @@ name = "pytorch-cu124"
 url = "https://download.pytorch.org/whl/cu124"
 explicit = true
 
+# NVIDIA's kaolin wheels, built against torch 2.6.0 and CUDA 12.4.
+[[tool.uv.index]]
+name = "kaolin"
+url = "https://nvidia-kaolin.s3.us-east-2.amazonaws.com/torch-2.6.0_cu124.html"
+format = "flat"
+explicit = true
+
 [tool.uv.sources]
+kaolin = { index = "kaolin" }
 torch = { index = "pytorch-cu124" }
 torchvision = { index = "pytorch-cu124" }
 # Editable: FoundationPose finds its weights in that checkout's weights/ folder.
@@ -76,4 +88,5 @@ addopts = "-ra --import-mode=importlib"
 markers = [
     "gpu: needs a CUDA GPU",
     "foundationpose: needs FoundationPose's weights (a GPU test)",
+    "slow: minutes; run with --run-slow",
 ]

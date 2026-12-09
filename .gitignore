@@ -7,3 +7,7 @@ dist/
 .pytest_cache/
 .ruff_cache/
 outputs/
+
+# Reference views (captured frames, masks, crops, rebuilt meshes) are kept on Hugging Face, not
+# in git: examples/lincoln_logs/refs is the private dataset ll4ma-lab/lincoln-logs-refs.
+**/refs/

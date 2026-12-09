@@ -49,7 +49,7 @@ class FakeEstimator:
 
     def __init__(self, library):
         self.library = library
-        self.config = PoseConfig()
+        self.config = PoseConfig(obj_rep="cad")
         self.runner = FakeRunner(library)
         small = MatchingConfig(segment_points=150, model_points=400, icp_iterations=20)
         self.matcher = CadMatcher(library, small, "cpu")

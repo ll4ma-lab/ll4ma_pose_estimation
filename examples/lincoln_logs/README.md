@@ -38,6 +38,30 @@ bar, can pass for a 3- or 4-notch log).
 
 ```bash
 uv run ll4ma-pose realsense --objects examples/lincoln_logs/logs_1_2.yaml
+uv run ll4ma-pose realsense --objects examples/lincoln_logs/objects.yaml --obj_rep cad
+```
+
+`refs/` holds log_1's and log_2's reference views (`logs_1_2.yaml` names it), for the both
+(default) and image representations: their crops and the meshes FoundationPose's neural field
+rebuilt from them. They come from shots of seven logs standing, on their sides and lying flat,
+moved between shots (`refs/views.yaml` lists them). log_3 and log_4 have none, so
+`objects.yaml` runs with `--obj_rep cad`. To add views: `ll4ma-pose capture-refs`, then
+`build-refs` (see the main README).
+
+`refs/` isn't in git: it's the private Hugging Face dataset
+[ll4ma-lab/lincoln-logs-refs](https://huggingface.co/datasets/ll4ma-lab/lincoln-logs-refs)
+(the frames show the lab). To get it, from `ll4ma_pose_estimation/`:
+
+```bash
+uv run hf download ll4ma-lab/lincoln-logs-refs --repo-type dataset --local-dir examples/lincoln_logs/refs
+```
+
+After new views, upload the folder again (the neural fields `build-refs --keep-field` leaves
+aren't needed):
+
+```bash
+uv run hf upload ll4ma-lab/lincoln-logs-refs examples/lincoln_logs/refs . --repo-type dataset \
+  --private --exclude "*/field/*" --exclude ".cache/*"
 ```
 
 FoundationPose gets the roll (about the log's axis) of log_3 and log_4 15 to 30 degrees wrong:

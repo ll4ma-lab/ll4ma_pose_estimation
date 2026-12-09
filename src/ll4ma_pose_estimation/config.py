@@ -99,12 +99,62 @@ class PerceptionConfig:
 
 
 @dataclass(frozen=True)
+class AppearanceConfig:
+    """Which object a segment is by its look (image and both representations): the DINOv2
+    descriptor of its crop against those of each object's reference crops."""
+
+    model: str = "facebook/dinov2-base"  # Hugging Face, Apache-2.0
+    revision: str = "f9e44c814b77203eaa57a6bdbbd535f21ede1415"
+    crop_size: int = 224  # px, the square crop the model sees
+    context: float = 0.1  # the crop's square is the mask's box side times 1 + this
+    top_k: int = 5  # an object's score: its top_k most similar reference crops, averaged
+    # The best object's score must be at least min_similarity and beat the next one's by margin.
+    # Measured on the Lincoln Logs: logs 0.68-0.77, everything else (keyboards, a monitor's foot,
+    # a mouse pad) at most 0.34; the right log by 0.12 or more.
+    min_similarity: float = 0.5
+    margin: float = 0.05
+    batch_size: int = 32
+
+
+@dataclass(frozen=True)
+class ReferenceConfig:
+    """Reference views (``ll4ma-pose capture-refs``) and the meshes rebuilt from them
+    (``build-refs``)."""
+
+    # A posed segment becomes a reference view if its CAD match scored at least this and its pose
+    # explains this share of its segment (see FoundationPoseConfig.min_consistency).
+    min_match_score: float = 0.9
+    min_consistency: float = 0.8
+    # FoundationPose's neural field is sized for objects of ~10 cm and more: the views are scaled
+    # (depth and poses) for the object to be this across, m, and the mesh scaled back.
+    field_diameter: float = 0.3
+    field_overrides: dict[str, Any] = field(default_factory=dict)  # of its config_linemod.yml
+
+
+REPRESENTATIONS = ("cad", "image", "both")
+
+
+@dataclass(frozen=True)
 class PoseConfig:
+    # How the objects are known: "both" (a segment is an object only if its shape and its look
+    # agree; poses on the CAD mesh), "cad" (meshes: segments matched by shape) or "image"
+    # (reference views: segments matched by look, poses on the mesh rebuilt from the views).
+    obj_rep: str = "both"
     matching: MatchingConfig = field(default_factory=MatchingConfig)
+    appearance: AppearanceConfig = field(default_factory=AppearanceConfig)
     foundationpose: FoundationPoseConfig = field(default_factory=FoundationPoseConfig)
     tracking: TrackingConfig = field(default_factory=TrackingConfig)
     perception: PerceptionConfig = field(default_factory=PerceptionConfig)
+    references: ReferenceConfig = field(default_factory=ReferenceConfig)
     device: str = "cuda"
+
+    def __post_init__(self) -> None:
+        if self.obj_rep not in REPRESENTATIONS:
+            raise ValueError(f"obj_rep must be one of {REPRESENTATIONS}, "
+                             f"got {self.obj_rep!r}")  # fmt: skip
+        if self.obj_rep == "image" and self.foundationpose.mode == "refine":
+            raise ValueError("foundationpose.mode 'refine' starts from the CAD match's pose: "
+                             "the image representation has none (use 'register')")  # fmt: skip
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PoseConfig:

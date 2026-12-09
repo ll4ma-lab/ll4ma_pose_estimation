@@ -15,6 +15,7 @@ pytestmark = [pytest.mark.gpu, pytest.mark.foundationpose]
 # crop spans the whole log, so the notches, all that shows the roll of a near-round log, are a few
 # pixels.
 NAMES = ["log_1", "log_2"]
+CAD = PoseConfig(obj_rep="cad")  # the synthetic logs have no reference views
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +27,7 @@ def library():
 def estimator(library):
     from ll4ma_pose_estimation.estimator import PoseEstimator
 
-    return PoseEstimator(library, PoseConfig())
+    return PoseEstimator(library, CAD)
 
 
 def _poses(dx=0.0, dyaw=0.0):
@@ -55,11 +56,11 @@ def _check(poses, true_poses, library, center_tol=0.005, angle_tol=8.0):
 def test_estimate(estimator, library, mode):
     true_poses = _poses()
     frame, seg = render([library[n].mesh for n in NAMES], true_poses)
-    estimator.config = PoseConfig(foundationpose=FoundationPoseConfig(mode=mode))
+    estimator.config = CAD.replace(foundationpose=FoundationPoseConfig(mode=mode))
     try:
         poses = estimator.estimate(frame, seg)
     finally:
-        estimator.config = PoseConfig()
+        estimator.config = CAD
     _check(poses, true_poses, library)
     assert all((p.fp_score is not None) == (mode == "register") for p in poses)
 

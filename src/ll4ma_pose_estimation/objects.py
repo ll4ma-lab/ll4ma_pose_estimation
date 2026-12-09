@@ -1,12 +1,19 @@
-"""The objects to look for: CAD models listed in a YAML file.
+"""The objects to look for, listed in a YAML file: their CAD models and/or reference views.
 
 ```yaml
+references: refs          # optional: reference views (see references.py), relative to this file
 objects:
   - name: log_2
-    mesh: log_2.obj       # relative to this file
+    mesh: log_2.obj       # the CAD model, relative to this file (optional with references)
     scale: 1.0            # mesh units to meters (0.001 for a mesh in mm)
     symmetry: half_turns  # none | half_turns | a text file of 4x4 matrices, stacked
 ```
+
+What each object needs depends on the representation (``PoseConfig.obj_rep``):
+"cad" its mesh; "both" its mesh and its reference crops (build-refs, ``--crops-only`` is
+enough); "image" its reference crops and the mesh rebuilt from its views (build-refs). An object's
+``mesh`` is the one FoundationPose poses: the CAD model, except in the image representation,
+where it's the rebuilt one.
 
 ``half_turns``: the identity and 180 degree turns about the mesh's x, y and z axes (through its
 bounding box's center), as for a box or a Lincoln Log whose axes are the mesh's.
@@ -23,8 +30,11 @@ import numpy as np
 import trimesh
 import yaml
 
+from .references import ReferenceStore
+
 SYMMETRIES = ("none", "half_turns")
 _OBJECT_KEYS = {"name", "mesh", "scale", "symmetry"}
+_FILE_KEYS = {"objects", "references"}
 
 
 @dataclass
@@ -47,6 +57,7 @@ class ObjectModel:
     box_extents: np.ndarray  # (3,)
     bare: bool
     path: Path | None = None
+    cad: bool = True  # the mesh is the CAD model (else rebuilt from reference views)
 
     @classmethod
     def from_mesh(
@@ -81,9 +92,12 @@ class ObjectModel:
 
 
 class ObjectLibrary:
-    """The known objects, by name, in file order."""
+    """The known objects, by name, in file order. ``references``: their reference views, if
+    the file names a folder for them."""
 
-    def __init__(self, objects: list[ObjectModel]) -> None:
+    def __init__(
+        self, objects: list[ObjectModel], references: ReferenceStore | None = None
+    ) -> None:
         names = [o.name for o in objects]
         duplicates = sorted({n for n in names if names.count(n) > 1})
         if duplicates:
@@ -91,15 +105,41 @@ class ObjectLibrary:
         if not objects:
             raise ValueError("no objects")
         self._objects = {o.name: o for o in objects}
+        self.references = references
 
     @classmethod
-    def from_yaml(cls, path: str | Path, num_points: int = 1000) -> ObjectLibrary:
-        path = Path(path)
-        with open(path) as f:
-            data = yaml.safe_load(f) or {}
-        if set(data) != {"objects"}:
-            raise ValueError(f"{path}: expected one key, 'objects', got {sorted(data)}")
-        return cls([_load_object(entry, path.parent, num_points) for entry in data["objects"]])
+    def from_yaml(
+        cls, path: str | Path, num_points: int = 1000, representation: str = "cad"
+    ) -> ObjectLibrary:
+        """The objects in ``path``, each with what ``representation`` needs (see the module's
+        docs): a missing piece is an error that names it."""
+        entries, references = read_objects_yaml(path)
+        objects = []
+        for entry in entries:
+            name = str(entry["name"])
+            if representation in ("image", "both"):
+                missing = _missing_references(name, references, representation == "image")
+                if missing:
+                    raise ValueError(f"{name}: the {representation} representation needs its "
+                                     f"{missing}")  # fmt: skip
+            if representation in ("cad", "both") and "mesh" not in entry:
+                raise ValueError(f"{name}: the {representation} representation needs its CAD "
+                                 "model ('mesh' in the objects' YAML)")  # fmt: skip
+            if representation == "image":
+                mesh_path = references.model_path(name)  # type: ignore[union-attr]
+                mesh = _load_mesh(mesh_path, 1.0, name)
+                cad = False
+            else:
+                mesh_path = entry["mesh"]
+                mesh = _load_mesh(mesh_path, float(entry.get("scale", 1.0)), name)
+                cad = True
+            symmetry = entry.get("symmetry", "none")
+            if symmetry not in SYMMETRIES:
+                symmetry = np.loadtxt(symmetry).reshape(-1, 4, 4)
+            obj = ObjectModel.from_mesh(name, mesh, symmetry, num_points, Path(mesh_path))
+            obj.cad = cad
+            objects.append(obj)
+        return cls(objects, references)
 
     def __getitem__(self, name: str) -> ObjectModel:
         return self._objects[name]
@@ -118,31 +158,66 @@ class ObjectLibrary:
         return list(self._objects)
 
 
-def _load_object(entry: dict[str, Any], folder: Path, num_points: int) -> ObjectModel:
-    unknown = set(entry) - _OBJECT_KEYS
-    if unknown:
-        raise ValueError(f"unknown object keys: {sorted(unknown)} (known: {sorted(_OBJECT_KEYS)})")
-    for key in ("name", "mesh"):
-        if key not in entry:
-            raise ValueError(f"an object has no {key!r}: {entry}")
-    mesh_path = folder / entry["mesh"]
+def read_objects_yaml(path: str | Path) -> tuple[list[dict[str, Any]], ReferenceStore | None]:
+    """The YAML's object entries, checked, with paths (mesh, symmetry file) resolved against its
+    folder, and its reference store (None if it names none)."""
+    path = Path(path)
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    if "objects" not in data or set(data) - _FILE_KEYS:
+        raise ValueError(f"{path}: expected 'objects' (and optionally 'references'), got "
+                         f"{sorted(data)}")  # fmt: skip
+    entries = []
+    for entry in data["objects"]:
+        unknown = set(entry) - _OBJECT_KEYS
+        if unknown:
+            raise ValueError(f"unknown object keys: {sorted(unknown)} "
+                             f"(known: {sorted(_OBJECT_KEYS)})")  # fmt: skip
+        if "name" not in entry:
+            raise ValueError(f"an object has no 'name': {entry}")
+        if "mesh" not in entry and "references" not in data:
+            raise ValueError(f"{entry['name']} has no 'mesh', and the file no 'references'")
+        entry = dict(entry)
+        if "mesh" in entry:
+            entry["mesh"] = path.parent / entry["mesh"]
+        if entry.get("symmetry", "none") not in SYMMETRIES:
+            entry["symmetry"] = path.parent / entry["symmetry"]
+        entries.append(entry)
+    references = ReferenceStore(path.parent / data["references"]) if "references" in data else None
+    return entries, references
+
+
+def _missing_references(
+    name: str, references: ReferenceStore | None, need_mesh: bool
+) -> str | None:
+    if references is None:
+        return ("reference views ('references' in the objects' YAML; or --obj_rep cad to use "
+                "the CAD models alone)")  # fmt: skip
+    if not references.root.is_dir():
+        return (f"reference views, and {references.root} doesn't exist (download them, see the "
+                "README, or capture them: ll4ma-pose capture-refs)")  # fmt: skip
+    if need_mesh and not references.model_path(name).exists():
+        return f"rebuilt mesh, {references.model_path(name)} (ll4ma-pose build-refs)"
+    if not any(references.crops_dir(name).glob("*.png")):
+        return (f"reference crops, in {references.crops_dir(name)} (ll4ma-pose build-refs "
+                "--crops-only)")  # fmt: skip
+    return None
+
+
+def _load_mesh(mesh_path: Path, scale: float, name: str) -> trimesh.Trimesh:
     mesh = trimesh.load(mesh_path, force="mesh")
     if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
         raise ValueError(f"{mesh_path}: no triangle mesh")
-    scale = float(entry.get("scale", 1.0))
     if scale <= 0:
-        raise ValueError(f"{entry['name']}: scale must be positive, got {scale}")
+        raise ValueError(f"{name}: scale must be positive, got {scale}")
     if scale != 1.0:
         mesh.apply_scale(scale)
     if mesh.extents.max() > 2:
         raise ValueError(
-            f"{entry['name']} is {mesh.extents.max():.0f} m across: set its scale to convert "
+            f"{name} is {mesh.extents.max():.0f} m across: set its scale to convert "
             "the mesh to meters (0.001 for mm)"
         )
-    symmetry = entry.get("symmetry", "none")
-    if symmetry not in SYMMETRIES:
-        symmetry = np.loadtxt(folder / symmetry).reshape(-1, 4, 4)
-    return ObjectModel.from_mesh(str(entry["name"]), mesh, symmetry, num_points, mesh_path)
+    return mesh
 
 
 def symmetry_matrices(symmetry: str | np.ndarray | None, center: np.ndarray) -> np.ndarray:
