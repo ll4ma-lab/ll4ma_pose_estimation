@@ -13,6 +13,7 @@ from ll4ma_pose_estimation.appearance import AppearanceMatcher, segment_crop
 from ll4ma_pose_estimation.config import AppearanceConfig
 from ll4ma_pose_estimation.estimator import agree
 from ll4ma_pose_estimation.matching import Match
+from ll4ma_pose_estimation.paths import huggingface_cache
 from ll4ma_pose_estimation.references import ReferenceStore
 from synthetic import lie_flat, render
 
@@ -135,12 +136,14 @@ def _dinov2_cached() -> bool:
     except ImportError:
         return False
     config = AppearanceConfig()
-    found = try_to_load_from_cache(config.model, "config.json", revision=config.revision)
+    found = try_to_load_from_cache(
+        config.model, "config.json", revision=config.revision, cache_dir=huggingface_cache()
+    )
     return isinstance(found, str)
 
 
 @pytest.mark.gpu
-@pytest.mark.skipif(not _dinov2_cached(), reason="DINOv2 isn't in the Hugging Face cache")
+@pytest.mark.skipif(not _dinov2_cached(), reason="DINOv2 isn't in weights/huggingface")
 def test_dinov2_tells_logs_from_boxes(tmp_path):
     from synthetic import logs
 

@@ -31,7 +31,7 @@ import numpy as np
 import trimesh
 import yaml
 
-CACHE = Path(os.environ.get("LL4MA_POSE_CACHE", Path.home() / ".cache" / "ll4ma_pose_estimation"))
+from .paths import cache_dir
 
 _EIGEN = ("/usr/include/eigen3", "/usr/local/include/eigen3")
 _CUDA_FLAGS = ["-O3", "-std=c++17", "-U__CUDA_NO_HALF_OPERATORS__",
@@ -56,7 +56,7 @@ def load_bundlesdf():
     from torch.utils.cpp_extension import load
 
     root = foundationpose_root()
-    build = CACHE / "mycuda"
+    build = cache_dir() / "mycuda"
     src = _patched_sources(root / "bundlesdf" / "mycuda", build / "src")
     eigen = [d for d in _EIGEN if os.path.isdir(d)]
     if not eigen:

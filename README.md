@@ -64,8 +64,9 @@ uv run pytest --run-slow    # also rebuilds a mesh with FoundationPose's neural 
 ```
 
 Matching by look downloads DINOv2 (`facebook/dinov2-base`, Apache-2.0) from Hugging Face on first
-use. The first `build-refs` compiles FoundationPose's neural-field CUDA kernels (~2 min, cached in
-`~/.cache/ll4ma_pose_estimation`); they need the Eigen headers (`libeigen3-dev`) and `nvcc`.
+use. The first `build-refs` compiles FoundationPose's neural-field CUDA kernels (~2 min); they need
+the Eigen headers (`libeigen3-dev`) and `nvcc`. Both go in `weights/` in this checkout (gitignored;
+delete it to clean up); set `LL4MA_POSE_CACHE` to put them elsewhere.
 
 ## Use
 

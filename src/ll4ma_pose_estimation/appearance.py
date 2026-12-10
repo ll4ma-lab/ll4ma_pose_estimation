@@ -19,6 +19,7 @@ from .config import AppearanceConfig, MatchingConfig
 from .frames import Frame, Segmentation
 from .matching import Match, usable_segments
 from .objects import ObjectLibrary
+from .paths import huggingface_cache
 
 _MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)  # ImageNet's, as DINOv2 was trained
 _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -45,7 +46,7 @@ def segment_crop(rgb: np.ndarray, mask: np.ndarray, size: int, context: float = 
 
 class Dinov2Embedder:
     """Crops (N, S, S, 3) uint8 -> (N, D) unit descriptors: DINOv2's pooled CLS token. The model
-    loads on first use (from the Hugging Face cache, else downloaded)."""
+    loads on first use (from ``weights/huggingface``, else downloaded there)."""
 
     def __init__(self, config: AppearanceConfig, device: str = "cuda") -> None:
         self.config = config
@@ -64,7 +65,8 @@ class Dinov2Embedder:
                 torch.set_default_tensor_type(torch.FloatTensor)
                 try:
                     model = AutoModel.from_pretrained(self.config.model,
-                                                      revision=self.config.revision)  # fmt: skip
+                                                      revision=self.config.revision,
+                                                      cache_dir=huggingface_cache())  # fmt: skip
                 finally:
                     torch.set_default_tensor_type(default)
             self.model = model.to(self.device).eval()
